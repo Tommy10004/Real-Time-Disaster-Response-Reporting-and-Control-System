@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:replace="~{base :: layout(~{::content})}">
+<th:block th:fragment="content">
+
+    <!-- Controls & Filters -->
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-end mb-3">
+        <div class="d-flex flex-wrap gap-2">
+            <div>
+                <label class="form-label small mb-1">Type</label>
+                <select id="fltType" class="form-select form-select-sm shadow-sm">
+                    <option value="">All</option>
+                    <option>FIRE</option>
+                    <option>FLOOD</option>
+                    <option>LANDSLIDE</option>
+                    <option>EARTHQUAKE</option>
+                    <option>ACCIDENT</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label small mb-1">Status</label>
+                <select id="fltStatus" class="form-select form-select-sm shadow-sm">
+                    <option value="">All</option>
+                    <option>RECEIVED</option>
+                    <option>VERIFIED</option>
+                    <option>RESPONDING</option>
+                    <option>RESOLVED</option>
+                    <option>CLOSED</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label small mb-1">Region</label>
+                <select id="fltRegion" class="form-select form-select-sm shadow-sm">
+                    <option value="">All</option>
+                </select>
+            </div>
+            <div>
+                <label class="form-label small mb-1">From</label>
+                <input type="date" id="fltFrom" class="form-control form-control-sm shadow-sm" />
+            </div>
+            <div>
+                <label class="form-label small mb-1">To</label>
+                <input type="date" id="fltTo" class="form-control form-control-sm shadow-sm" />
+            </div>
+            <div class="input-group input-group-sm shadow-sm">
+                <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                <input id="fltText" type="text" class="form-control" placeholder="Search description/location" />
+            </div>
+            <button class="btn btn-outline-secondary btn-sm" onclick="resetFilters()">Reset</button>
+            <button class="btn btn-danger btn-sm" onclick="applyFilters()">Apply</button>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-success btn-sm" onclick="exportExcel()"><i class="bi bi-filetype-csv"></i> Export CSV</button>
+        </div>
+    </div>
+
+    <!-- Reports Table -->
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="reportsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Region</th>
+                            <th>Location</th>
+                            <th>Reported</th>
+                            <th>Status</th>
+                            <th style="width:160px">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reportsTbody">
+                        <tr><td colspan="7" class="text-center text-muted py-4">Loading reports...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Report Detail Modal -->
+    <div class="modal fade" id="reportModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title">Incident Details</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div id="reportDetail" class="small"></div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Assign Responder Modal -->
+    <div class="modal fade" id="assignResponderModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-success text-white">
+                    <h5 class="modal-title"><i class="bi bi-person-check-fill"></i> Assign Task to Responder</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="assignForm">
+                        <input type="hidden" id="assignReportId" />
+                        
+                        <div class="alert alert-info small mb-3">
+                            <i class="bi bi-info-circle"></i> Assign a field responder to handle this incident. 
+                            The responder will be notified immediately.
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Select Responder <span class="text-danger">*</span></label>
+                            <select id="assignResponderId" class="form-select" required>
+                                <option value="">-- Choose a responder --</option>
+                            </select>
+                            <small class="text-muted">Only available field responders are shown</small>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Priority Level <span class="text-danger">*</span></label>
+                            <div class="btn-group w-100" role="group">
+                                <input type="radio" class="btn-check" name="assignPriority" id="prioLow" value="LOW" />
+                                <label class="btn btn-outline-secondary" for="prioLow">Low</label>
+                                
+                                <input type="radio" class="btn-check" name="assignPriority" id="prioNormal" value="NORMAL" checked />
+                                <label class="btn btn-outline-info" for="prioNormal">Normal</label>
+                                
+                                <input type="radio" class="btn-check" name="assignPriority" id="prioHigh" value="HIGH" />
+                                <label class="btn btn-outline-warning" for="prioHigh">High</label>
+                                
+                                <input type="radio" class="btn-check" name="assignPriority" id="prioUrgent" value="URGENT" />
+                                <label class="btn btn-outline-danger" for="prioUrgent">Urgent</label>
+                            </div>
+                        </div>
+                        
+                        <div class="mb-3">
+                            <label class="form-label fw-bold">Assignment Instructions</label>
+                            <textarea id="assignNotes" class="form-control" rows="3" 
+                                      placeholder="Provide specific instructions or notes for the responder (e.g., equipment needed, contacts, safety concerns)" 
+                                      maxlength="500"></textarea>
+                            <small class="text-muted d-block text-end"><span id="notesCount">0</span>/500</small>
+                        </div>
+                        
+                        <div id="assignError" class="alert alert-danger d-none"></div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-success" onclick="submitAssignment()">
+                        <i class="bi bi-check-circle"></i> Assign Task
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let reportsCache = [];
+        let regionsCache = [];
+        document.addEventListener('DOMContentLoaded', () => {
+            Promise.all([loadRegions(), loadReports()]).then(() => applyFilters());
+        });
+
+        async function loadRegions(){
+            try { const r = await fetch('/api/regions'); if(!r.ok) return; regionsCache = await r.json(); populateRegionFilter(); } catch {}
+        }
+        function populateRegionFilter(){
+            const sel = document.getElementById('fltRegion');
+            sel.innerHTML = '<option value="">All</option>' + regionsCache.map(x => `<option value="${escapeAttr(x.name)}">${escapeHtml(x.name)}</option>`).join('');
+        }
+
+        async function loadReports(){
+            try {
+                const res = await fetch('/api/reports');
+                if(!res.ok) throw new Error('Failed to load reports');
+                reportsCache = await res.json();
+                renderReports(reportsCache);
+            } catch(err){
+                const tbody = document.getElementById('reportsTbody');
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading reports</td></tr>';
+            }
+        }
+
+        function applyFilters(){
+            const type = val('fltType');
+            const status = val('fltStatus');
+            const region = val('fltRegion');
+            const txt = val('fltText').toLowerCase();
+            const from = dateVal('fltFrom');
+            const to = dateVal('fltTo');
+
+            const filtered = reportsCache.filter(r => {
+                if(type && (r.disasterType || '').toUpperCase() !== type.toUpperCase()) return false;
+                if(status && (r.status || '') !== status) return false;
+                const reg = r.region && r.region.name ? r.region.name : '';
+                if(region && reg !== region) return false;
+                if(txt){
+                    const blob = `${r.description||''} ${r.location||''}`.toLowerCase();
+                    if(!blob.includes(txt)) return false;
+                }
+                if(from && (!r.reportedAt || new Date(r.reportedAt) < from)) return false;
+                if(to && (!r.reportedAt || new Date(r.reportedAt) > endOfDay(to))) return false;
+                return true;
+            });
+            renderReports(filtered);
+        }
+
+        function resetFilters(){
+            ['fltType','fltStatus','fltRegion','fltText','fltFrom','fltTo'].forEach(id => document.getElementById(id).value = '');
+            renderReports(reportsCache);
+        }
+
+        function renderReports(list){
+            const tbody = document.getElementById('reportsTbody');
+            if(list.length === 0){
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No reports found.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = list.sort((a,b) => new Date(b.reportedAt) - new Date(a.reportedAt)).map(r => {
+                const regionName = r.region && r.region.name ? r.region.name : '';
+                return `<tr>
+                    <td>${r.id}</td>
+                    <td>${escapeHtml(r.disasterType || '')}</td>
+                    <td>${escapeHtml(regionName)}</td>
+                    <td>${escapeHtml(r.location || '')}</td>
+                    <td>${formatDateTime(r.reportedAt)}</td>
+                    <td>${statusBadge(r.status)}</td>
+                    <td>
+                        <div class="btn-group">
+                            <button class="btn btn-sm btn-outline-primary" onclick="viewReport(${r.id})" title="View Details"><i class="bi bi-eye"></i></button>
+                            <div class="btn-group">
+                                <button class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" title="Change Status">Status</button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    ${statusOptions(r.status, r.id)}
+                                </ul>
+                            </div>
+                            ${(r.status === 'VERIFIED' || r.status === 'RESPONDING') ? `
+                            <button class="btn btn-sm btn-outline-success" onclick="openAssignModal(${r.id})" title="Assign Responder"><i class="bi bi-person-check"></i></button>
+                            ` : ''}
+                            <button class="btn btn-sm btn-outline-danger" onclick="deleteReport(${r.id})" title="Delete"><i class="bi bi-trash"></i></button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function statusOptions(current, id){
+            const states = ['RECEIVED','VERIFIED','RESPONDING','RESOLVED','CLOSED'];
+            return states.map(s => `<li><a class="dropdown-item ${s===current?'active':''}" href="#" onclick="updateStatus(${id}, '${s}')">${s}</a></li>`).join('');
+        }
+
+        async function updateStatus(id, status){
+            try {
+                const res = await fetch(`/api/reports/${id}/status?status=${encodeURIComponent(status)}`, { method: 'PUT' });
+                if(!res.ok) throw new Error('Status update failed');
+                await loadReports();
+                applyFilters();
+            } catch(err){ alert('Error: ' + err.message); }
+        }
+
+        async function deleteReport(id){
+            if(!confirm('Delete this report?')) return;
+            try { const res = await fetch(`/api/reports/${id}`, { method: 'DELETE' }); if(!res.ok) throw new Error('Delete failed'); loadReports(); }
+            catch(err){ alert('Error: ' + err.message); }
+        }
+
+        function viewReport(id){
+            const r = reportsCache.find(x => x.id === id);
+            if(!r) return;
+            const region = r.region && r.region.name ? r.region.name : '';
+            const html = `
+                <div class="row g-3">
+                    <div class="col-md-6"><strong>Type:</strong> ${escapeHtml(r.disasterType||'')}</div>
+                    <div class="col-md-6"><strong>Status:</strong> ${escapeHtml(r.status||'')}</div>
+                    <div class="col-md-6"><strong>Region:</strong> ${escapeHtml(region)}</div>
+                    <div class="col-md-6"><strong>Reported:</strong> ${formatDateTime(r.reportedAt)}</div>
+                    <div class="col-md-12"><strong>Description:</strong><br>${escapeHtml(r.description||'')}</div>
+                    <div class="col-md-12"><strong>Location:</strong> ${escapeHtml(r.location||'')} (${r.latitude??''}, ${r.longitude??''})</div>
+                    ${r.mediaPath ? `<div class=\"col-md-12\"><strong>Media:</strong><br>${mediaPreview(r.mediaPath)}</div>` : ''}
+                </div>`;
+            document.getElementById('reportDetail').innerHTML = html;
+            new bootstrap.Modal(document.getElementById('reportModal')).show();
+        }
+
+        function mediaPreview(path){
+            const lower = path.toLowerCase();
+            if(lower.endsWith('.mp4')){
+                return `<video controls width="100%" src="${path}"></video>`;
+            }
+            return `<img src="${path}" class="img-fluid rounded border" />`;
+        }
+
+        function statusBadge(s){
+            const map = { RECEIVED:'bg-secondary', VERIFIED:'bg-info text-dark', RESPONDING:'bg-warning text-dark', RESOLVED:'bg-success', CLOSED:'bg-dark' };
+            const clazz = map[s] || 'bg-secondary';
+            return `<span class="badge ${clazz}">${s||''}</span>`;
+        }
+
+        function exportPdf(){ window.location.href = '/api/reports/export/pdf'; }
+        function exportExcel(){ window.location.href = '/api/reports/export/excel'; }
+
+        function val(id){ return document.getElementById(id).value || ''; }
+        function dateVal(id){ const v = val(id); return v ? new Date(v + 'T00:00:00') : null; }
+        function endOfDay(d){ const dt = new Date(d); dt.setHours(23,59,59,999); return dt; }
+        function formatDateTime(dt){ if(!dt) return ''; const d = new Date(dt); return d.toLocaleString(); }
+        function escapeHtml(txt){ const div = document.createElement('div'); div.textContent = txt; return div.innerHTML; }
+        function escapeAttr(txt){ return (txt||'').replace(/"/g,'&quot;'); }
+        
+        // ============ TASK ASSIGNMENT FUNCTIONS ============
+        
+        let respondersListCache = [];
+        
+        async function openAssignModal(reportId) {
+            // Reset form
+            document.getElementById('assignForm').reset();
+            document.getElementById('assignReportId').value = reportId;
+            document.getElementById('assignError').classList.add('d-none');
+            document.getElementById('prioNormal').checked = true;
+            document.getElementById('assignNotes').value = '';
+            document.getElementById('notesCount').textContent = '0';
+            
+            // Load available responders
+            try {
+                const res = await fetch('/api/users');
+                if (!res.ok) throw new Error('Failed to load users');
+                const allUsers = await res.json();
+                
+                // Filter only FIELD_RESPONDER role users
+                respondersListCache = allUsers.filter(u => 
+                    u.roles && u.roles.includes('FIELD_RESPONDER') && u.status === 'ACTIVE'
+                );
+                
+                const select = document.getElementById('assignResponderId');
+                if (respondersListCache.length === 0) {
+                    select.innerHTML = '<option value="">No available responders</option>';
+                    alert('No active field responders available. Please ensure responders are registered and active.');
+                    return;
+                }
+                
+                select.innerHTML = '<option value="">-- Choose a responder --</option>' +
+                    respondersListCache.map(r => 
+                        `<option value="${r.id}">${escapeHtml(r.fullName || r.username)} - ${escapeHtml(r.email || '')}</option>`
+                    ).join('');
+                
+                // Show modal
+                const modal = new bootstrap.Modal(document.getElementById('assignResponderModal'));
+                modal.show();
+                
+            } catch (err) {
+                alert('Error loading responders: ' + err.message);
+            }
+        }
+        
+        // Character counter for notes
+        document.addEventListener('DOMContentLoaded', () => {
+            const notesField = document.getElementById('assignNotes');
+            if (notesField) {
+                notesField.addEventListener('input', () => {
+                    document.getElementById('notesCount').textContent = notesField.value.length;
+                });
+            }
+        });
+        
+        async function submitAssignment() {
+            const reportId = document.getElementById('assignReportId').value;
+            const responderId = document.getElementById('assignResponderId').value;
+            const priority = document.querySelector('input[name="assignPriority"]:checked').value;
+            const notes = document.getElementById('assignNotes').value.trim();
+            const errorDiv = document.getElementById('assignError');
+            
+            // Validation
+            if (!responderId) {
+                errorDiv.textContent = 'Please select a responder';
+                errorDiv.classList.remove('d-none');
+                return;
+            }
+            
+            errorDiv.classList.add('d-none');
+            
+            // Prepare payload
+            const payload = {
+                responderId: parseInt(responderId),
+                priority: priority,
+                assignmentNotes: notes
+            };
+            
+            try {
+                const res = await fetch(`/api/reports/${reportId}/assign-task`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                if (!res.ok) {
+                    const error = await res.json();
+                    throw new Error(error.error || 'Assignment failed');
+                }
+                
+                // Success
+                bootstrap.Modal.getInstance(document.getElementById('assignResponderModal')).hide();
+                
+                // Refresh reports
+                await loadReports();
+                applyFilters();
+                
+                // Show success message
+                const responder = respondersListCache.find(r => r.id == responderId);
+                alert(`Task assigned successfully to ${responder ? responder.fullName : 'responder'}!\nThey will receive a notification immediately.`);
+                
+            } catch (err) {
+                errorDiv.textContent = 'Error: ' + err.message;
+                errorDiv.classList.remove('d-none');
+            }
+        }
+    </script>
+
+</th:block>
+
+</html>

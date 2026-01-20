@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:replace="~{base :: layout(~{::content})}">
+<th:block th:fragment="content">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h5 class="mb-0">Reports Pending Verification</h5>
+        <span class="badge bg-warning text-dark" id="pendingCount">0</span>
+    </div>
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="reviewTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Reporter</th>
+                            <th>Location</th>
+                            <th>Reported At</th>
+                            <th>Description</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="reviewTbody">
+                        <tr><td colspan="7" class="text-center text-muted py-4">Loading...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Review Detail Modal -->
+    <div class="modal fade" id="reviewModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title">Review Report</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="reviewDetail"></div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-danger" id="rejectBtn">Reject</button>
+                    <button class="btn btn-success" id="approveBtn">Approve (Verify)</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let pendingReports = [];
+        let currentReviewId = null;
+        document.addEventListener('DOMContentLoaded', () => loadPending());
+
+        async function loadPending(){
+            try {
+                const res = await fetch('/api/reports');
+                if(!res.ok) throw new Error('Failed');
+                const all = await res.json();
+                pendingReports = all.filter(r => r.status === 'RECEIVED');
+                renderPending();
+            } catch(err){
+                document.getElementById('reviewTbody').innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading reports</td></tr>';
+            }
+        }
+
+        function renderPending(){
+            const tbody = document.getElementById('reviewTbody');
+            document.getElementById('pendingCount').textContent = pendingReports.length;
+            if(pendingReports.length === 0){
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No reports pending verification.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = pendingReports.sort((a,b)=> new Date(a.reportedAt) - new Date(b.reportedAt)).map(r => {
+                return `<tr>
+                    <td>${r.id}</td>
+                    <td>${escapeHtml(r.disasterType||'')}</td>
+                    <td>${escapeHtml(r.reporter||'')}</td>
+                    <td>${escapeHtml(r.location||'')} (${r.latitude??''}, ${r.longitude??''})</td>
+                    <td>${formatDateTime(r.reportedAt)}</td>
+                    <td>${escapeHtml((r.description||'').substring(0,60))}...</td>
+                    <td><button class='btn btn-sm btn-outline-primary' onclick='openReview(${r.id})'><i class='bi bi-eye'></i> Review</button></td>
+                </tr>`;
+            }).join('');
+        }
+
+        function openReview(id){
+            const r = pendingReports.find(x => x.id === id);
+            if(!r) return;
+            currentReviewId = id;
+            const html = `
+                <div class='row g-3'>
+                    <div class='col-md-6'><strong>Type:</strong> ${escapeHtml(r.disasterType||'')}</div>
+                    <div class='col-md-6'><strong>Reporter:</strong> ${escapeHtml(r.reporter||'')}</div>
+                    <div class='col-md-6'><strong>Reported At:</strong> ${formatDateTime(r.reportedAt)}</div>
+                    <div class='col-md-6'><strong>Location:</strong> ${escapeHtml(r.location||'')} (${r.latitude??''}, ${r.longitude??''})</div>
+                    <div class='col-md-12'><strong>Description:</strong><br>${escapeHtml(r.description||'')}</div>
+                    ${r.mediaPath ? `<div class='col-md-12'><strong>Media:</strong><br>${mediaPreview(r.mediaPath)}</div>` : ''}
+                </div>`;
+            document.getElementById('reviewDetail').innerHTML = html;
+            document.getElementById('approveBtn').onclick = () => approveReport(id);
+            document.getElementById('rejectBtn').onclick = () => rejectReport(id);
+            new bootstrap.Modal(document.getElementById('reviewModal')).show();
+        }
+
+        async function approveReport(id){
+            try {
+                const res = await fetch(`/api/reports/${id}/status?status=VERIFIED`, { method: 'PUT' });
+                if(!res.ok) throw new Error('Failed to approve');
+                alert('Report approved and verified.');
+                bootstrap.Modal.getInstance(document.getElementById('reviewModal')).hide();
+                loadPending();
+            } catch(err){ alert('Error: ' + err.message); }
+        }
+
+        async function rejectReport(id){
+            if(!confirm('Reject this report? It will be deleted.')) return;
+            try {
+                const res = await fetch(`/api/reports/${id}`, { method: 'DELETE' });
+                if(!res.ok) throw new Error('Failed to delete');
+                alert('Report rejected and removed.');
+                bootstrap.Modal.getInstance(document.getElementById('reviewModal')).hide();
+                loadPending();
+            } catch(err){ alert('Error: ' + err.message); }
+        }
+
+        function mediaPreview(path){
+            const lower = path.toLowerCase();
+            if(lower.endsWith('.mp4')) return `<video controls width='100%' src='${path}'></video>`;
+            return `<img src='${path}' class='img-fluid rounded border' />`;
+        }
+
+        function formatDateTime(dt){ if(!dt) return ''; const d = new Date(dt); return d.toLocaleString(); }
+        function escapeHtml(txt){ const div = document.createElement('div'); div.textContent = txt; return div.innerHTML; }
+    </script>
+</th:block>
+</html>

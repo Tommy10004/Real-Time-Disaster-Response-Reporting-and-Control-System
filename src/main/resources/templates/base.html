@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:fragment="layout(content)">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title th:text="${title} ?: 'Rwanda Red Cross Disaster System'">Rwanda Red Cross Disaster System</title>
+
+    <!-- Bootstrap + Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+
+    <link rel="stylesheet" th:href="@{/style.css}" href="/style.css" />
+
+    <style>
+        body {
+            font-family: 'Poppins', sans-serif;
+            background-color: #f9f9f9;
+            margin: 0;
+            padding: 0;
+            overflow-x: hidden;
+        }
+
+        /* Sidebar - fully responsive */
+        .sidebar {
+            width: 250px;
+            min-height: 100vh;
+            background-color: #b60000;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 1040;
+            transition: transform 0.3s ease-in-out;
+        }
+
+        .sidebar .nav-link {
+            color: #fff;
+            font-weight: 500;
+            margin-bottom: 5px;
+            border-radius: 8px;
+            padding: 12px 16px;
+            transition: all 0.2s;
+        }
+
+        .sidebar .nav-link.active,
+        .sidebar .nav-link:hover {
+            background-color: #fff;
+            color: #b60000;
+        }
+
+        .logout-btn {
+            background: #fff;
+            color: #b60000;
+            font-weight: 600;
+            border: none;
+            width: 100%;
+            border-radius: 6px;
+            padding: 12px;
+            margin-top: 20px;
+            transition: all 0.2s;
+        }
+
+        .logout-btn:hover {
+            background-color: #f1f1f1;
+        }
+
+        /* Main content area */
+        .content {
+            flex-grow: 1;
+            background-color: #f9f9f9;
+            margin-left: 250px;
+            width: calc(100% - 250px);
+            transition: all 0.3s ease-in-out;
+        }
+
+        /* Overlay for mobile sidebar */
+        .sidebar-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1030;
+            transition: opacity 0.3s;
+        }
+
+        .sidebar-overlay.show {
+            display: block;
+        }
+
+        @media (max-width: 991.98px) {
+
+            .sidebar {
+                transform: translateX(-100%);
+            }
+
+            .sidebar.show {
+                transform: translateX(0);
+                box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
+            }
+
+            .content {
+                margin-left: 0;
+                width: 100%;
+            }
+
+            .content .p-4 {
+                padding: 1rem !important;
+            }
+        }
+
+        @media (max-width: 575.98px) {
+            .content .p-4 {
+                padding: 0.5rem !important;
+            }
+
+            .sidebar {
+                width: 280px;
+            }
+
+            .sidebar .nav-link {
+                padding: 14px 18px;
+                font-size: 1rem;
+            }
+        }
+
+
+        @media (hover: none) and (pointer: coarse) {
+
+            .sidebar .nav-link,
+            .btn,
+            .dropdown-toggle {
+                min-height: 44px;
+                display: flex;
+                align-items: center;
+            }
+        }
+
+        .container-fluid {
+            max-width: 100%;
+            margin: 0 auto;
+        }
+
+        /* Responsive tables */
+        .table-responsive {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        canvas,
+        .leaflet-container {
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <div class="d-flex">
+        <!-- Sidebar -->
+        <div class="sidebar d-flex flex-column p-3 text-white" id="sidebar">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h4 class="fw-bold mb-0">Rwanda Red Cross</h4>
+                <button class="btn btn-link text-white d-lg-none p-0" id="sidebarClose" style="font-size: 1.5rem;">
+                    <i class="bi bi-x"></i>
+                </button>
+            </div>
+            <ul class="nav flex-column">
+                <li class="nav-item"><a class="nav-link" th:href="@{/dashboard}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER,CITIZEN"><i
+                            class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/responder-dashboard}"
+                        data-visible-for="FIELD_RESPONDER"><i class="bi bi-speedometer2 me-2"></i>My Assignments</a>
+                </li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/incident-map}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER,FIELD_RESPONDER,CITIZEN"><i
+                            class="bi bi-map me-2"></i>Incident Map</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/report-submit}"
+                        data-visible-for="CITIZEN,FIELD_RESPONDER"><i class="bi bi-flag me-2"></i>Report Incident</a>
+                </li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/my-reports}"
+                        data-visible-for="CITIZEN,FIELD_RESPONDER"><i class="bi bi-journal-check me-2"></i>My
+                        Reports</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/review-reports}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER"><i class="bi bi-clipboard-check me-2"></i>Review
+                        Reports</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/reports}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER"><i class="bi bi-file-earmark-text me-2"></i>All
+                        Reports</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/responders}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER"><i class="bi bi-people me-2"></i>Responders</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/regions}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER"><i class="bi bi-geo-alt me-2"></i>Regions</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/settings}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER,FIELD_RESPONDER,CITIZEN"><i
+                            class="bi bi-gear me-2"></i>Settings</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/notifications}"
+                        data-visible-for="ADMIN,DISASTER_OFFICER,FIELD_RESPONDER,CITIZEN"><i
+                            class="bi bi-bell me-2"></i>Notifications</a></li>
+                <li class="nav-item"><a class="nav-link" th:href="@{/users}" data-visible-for="ADMIN"><i
+                            class="bi bi-person-badge me-2"></i>Users</a></li>
+            </ul>
+            <div class="mt-auto">
+                <form th:action="@{/logout}" method="post">
+                    <button type="submit" class="logout-btn"><i class="bi bi-power"></i> Logout</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Main Content with top header -->
+        <div class="content p-0" th:fragment="content(content)">
+            <!-- Top Header / Navbar -->
+            <nav class="navbar navbar-expand-lg bg-body-tertiary border-bottom px-2 px-md-3">
+                <div class="container-fluid">
+                    <button class="btn btn-outline-secondary d-lg-none me-2" id="sidebarToggle"
+                        aria-label="Toggle sidebar">
+                        <i class="bi bi-list fs-5"></i>
+                    </button>
+                    <a class="navbar-brand fw-semibold d-none d-sm-block" href="/dashboard">RRC Disaster Response</a>
+                    <a class="navbar-brand fw-semibold d-sm-none" href="/dashboard">RRC</a>
+                    <div class="ms-auto d-flex align-items-center gap-3">
+                        <!-- Notification Bell -->
+                        <div class="dropdown">
+                            <a class="position-relative text-decoration-none" href="#" data-bs-toggle="dropdown"
+                                aria-expanded="false" id="notifBell">
+                                <i class="bi bi-bell fs-5 text-dark"></i>
+                                <span
+                                    class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+                                    id="notifBadge" style="display:none;">
+                                    0
+                                </span>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end shadow"
+                                style="width: 350px; max-height: 400px; overflow-y: auto;">
+                                <li class="px-3 py-2 border-bottom">
+                                    <div class="d-flex justify-content-between align-items-center">
+                                        <span class="fw-semibold">Notifications</span>
+                                        <a href="/notifications" class="small text-decoration-none">View All</a>
+                                    </div>
+                                </li>
+                                <div id="notifDropdown">
+                                    <li class="px-3 py-2 text-muted text-center small">No new notifications</li>
+                                </div>
+                            </ul>
+                        </div>
+
+                        <!-- User Profile Dropdown -->
+                        <div class="dropdown">
+                            <a class="d-flex align-items-center text-decoration-none dropdown-toggle" href="#"
+                                data-bs-toggle="dropdown" aria-expanded="false">
+                                <!-- Profile Image with fallback to initials -->
+                                <div id="hdrProfileImageContainer"
+                                    class="rounded-circle me-2 d-none d-md-flex align-items-center justify-content-center bg-danger text-white fw-bold"
+                                    style="width: 36px; height: 36px; font-size: 0.9rem;">
+                                    <span id="hdrInitials">U</span>
+                                </div>
+                                <div class="text-end me-2 d-none d-sm-block">
+                                    <div id="hdrFullName" class="small fw-semibold">User</div>
+                                    <div id="hdrRoles" class="xsmall text-muted" style="font-size: 0.75rem;">Role</div>
+                                </div>
+                                <!-- Mobile: icon or initials -->
+                                <div id="hdrProfileImageContainerMobile"
+                                    class="rounded-circle d-sm-none d-flex align-items-center justify-content-center bg-danger text-white fw-bold"
+                                    style="width: 36px; height: 36px; font-size: 0.9rem;">
+                                    <span id="hdrInitialsMobile">U</span>
+                                </div>
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end shadow">
+                                <li class="px-3 py-2">
+                                    <div class="small text-muted">Signed in as</div>
+                                    <div id="hdrUsername" class="fw-semibold">username</div>
+                                    <div id="hdrEmail" class="small">email</div>
+                                    <div id="hdrOrg" class="small text-muted">org</div>
+                                </li>
+                                <li>
+                                    <hr class="dropdown-divider">
+                                </li>
+                                <li><a class="dropdown-item" href="/settings"><i
+                                            class="bi bi-gear me-2"></i>Settings</a></li>
+                                <li><a class="dropdown-item" href="/users" data-visible-for="ADMIN"><i
+                                            class="bi bi-people me-2"></i>Users</a></li>
+                                <li>
+                                    <hr class="dropdown-divider">
+                                </li>
+                                <li>
+                                    <form action="/logout" method="post" class="px-3 py-1">
+                                        <button type="submit" class="btn btn-outline-danger w-100"><i
+                                                class="bi bi-power me-1"></i>Logout</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </nav>
+
+            <div class="p-2 p-sm-3 p-md-4">
+                <div class="container-fluid">
+                    <th:block th:insert="${content}"></th:block>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sidebar toggle script -->
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const sidebar = document.getElementById('sidebar');
+            const sidebarToggle = document.getElementById('sidebarToggle');
+            const sidebarClose = document.getElementById('sidebarClose');
+            const sidebarOverlay = document.getElementById('sidebarOverlay');
+
+            function toggleSidebar() {
+                sidebar.classList.toggle('show');
+                sidebarOverlay.classList.toggle('show');
+                document.body.style.overflow = sidebar.classList.contains('show') ? 'hidden' : '';
+            }
+
+            function closeSidebar() {
+                sidebar.classList.remove('show');
+                sidebarOverlay.classList.remove('show');
+                document.body.style.overflow = '';
+            }
+
+            if (sidebarToggle) {
+                sidebarToggle.addEventListener('click', toggleSidebar);
+            }
+
+            if (sidebarClose) {
+                sidebarClose.addEventListener('click', closeSidebar);
+            }
+
+            if (sidebarOverlay) {
+                sidebarOverlay.addEventListener('click', closeSidebar);
+            }
+
+            // Close sidebar on nav link click (mobile only)
+            const navLinks = sidebar.querySelectorAll('.nav-link');
+            navLinks.forEach(link => {
+                link.addEventListener('click', function () {
+                    if (window.innerWidth < 992) {
+                        closeSidebar();
+                    }
+                });
+            });
+
+            // Handle window resize
+            window.addEventListener('resize', function () {
+                if (window.innerWidth >= 992) {
+                    closeSidebar();
+                }
+            });
+        });
+    </script>
+
+    <script th:src="@{/main.js}" src="/main.js"></script>
+</body>
+
+</html>

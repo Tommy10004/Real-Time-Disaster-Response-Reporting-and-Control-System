@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:replace="~{base :: layout(~{::content})}">
+<th:block th:fragment="content">
+    <!-- ACTION BAR -->
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="w-50">
+            <input type="text" class="form-control shadow-sm" placeholder="Search user by name, role, or organization">
+        </div>
+        <button class="btn btn-danger shadow-sm" data-bs-toggle="modal" data-bs-target="#createUserModal">
+            <i class="bi bi-person-plus-fill"></i> Add New User
+        </button>
+    </div>
+
+    <!-- USERS TABLE -->
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <h5 class="fw-bold text-danger mb-3">System Users</h5>
+            <table class="table table-hover align-middle" id="usersTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name</th>
+                        <th>Username</th>
+                        <th>Role</th>
+                        <th>Organization</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="usersBody">
+                    <!-- Dynamic rows loaded by JS -->
+                </tbody>
+            </table>
+
+            <!-- PAGINATION -->
+            <div class="d-flex justify-content-between align-items-center mt-3">
+                <button class="btn btn-outline-secondary btn-sm">
+                    <i class="bi bi-chevron-left"></i> Previous
+                </button>
+                <span class="fw-bold">1</span>
+                <button class="btn btn-outline-secondary btn-sm">
+                    Next <i class="bi bi-chevron-right"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OPTIONAL STYLES -->
+    <style>
+        .table th {
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.85rem;
+        }
+
+        .badge {
+            font-size: 0.8rem;
+        }
+
+        .btn-sm {
+            padding: 0.25rem 0.5rem;
+        }
+    </style>
+
+    <!-- CREATE USER MODAL -->
+    <div class="modal fade" id="createUserModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Create New User</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="createUserForm">
+                        <div class="mb-3">
+                            <label class="form-label">Full Name</label>
+                            <input type="text" name="fullName" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Username</label>
+                            <input type="text" name="username" class="form-control" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" name="email" class="form-control" required
+                                pattern="^[\w-\.]+@[a-zA-Z][a-zA-Z-]*(\.[a-zA-Z][a-zA-Z-]*)*\.[a-zA-Z]{2,}$"
+                                title="Email domain must start with a letter, contain no numbers, and have a valid TLD">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Phone</label>
+                            <input type="text" name="phone" class="form-control" pattern="^07[2389]\d{7}$"
+                                title="Phone must start with 078, 079, 072, or 073 followed by 7 digits">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Organization</label>
+                            <select name="organization" class="form-select" required>
+                                <option value="RRC">RRC</option>
+                                <option value="MINEMA">MINEMA</option>
+                                <option value="PUBLIC">PUBLIC</option>
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Roles (Ctrl+Click to select multiple)</label>
+                            <select name="roles" class="form-select" multiple required>
+                                <option value="ADMIN">ADMIN</option>
+                                <option value="DISASTER_OFFICER">DISASTER_OFFICER</option>
+                                <option value="FIELD_RESPONDER">FIELD_RESPONDER</option>
+                                <option value="CITIZEN">CITIZEN</option>
+                            </select>
+                        </div>
+                        <div class="alert alert-info">Password will be generated automatically and emailed.</div>
+                        <button type="submit" class="btn btn-danger w-100">Create User</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadUsers() {
+            const res = await fetch('/api/users');
+            const users = await res.json();
+            const tbody = document.getElementById('usersBody');
+            tbody.innerHTML = '';
+            users.forEach(u => {
+                const roles = (u.roles || []).join(', ');
+                const badgeClass = roles.includes('ADMIN') ? 'bg-danger' : roles.includes('DISASTER_OFFICER') ? 'bg-info text-dark' : roles.includes('FIELD_RESPONDER') ? 'bg-warning text-dark' : 'bg-success';
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td>${u.id}</td>
+                    <td>${u.fullName || ''}</td>
+                    <td>${u.username}</td>
+                    <td><span class="badge ${badgeClass}">${roles}</span></td>
+                    <td>${u.organization || ''}</td>
+                    <td><span class="badge ${u.status === 'ACTIVE' ? 'bg-success' : 'bg-secondary'}">${u.status}</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-outline-primary" onclick="resetPassword(${u.id})" title="Reset Password"><i class="bi bi-key"></i></button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteUser(${u.id})"><i class="bi bi-trash"></i></button>
+                    </td>`;
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function resetPassword(id) {
+            if (!confirm('Reset password for this user?')) return;
+            const res = await fetch(`/api/users/${id}/reset-password`, { method: 'POST' });
+            if (res.ok) {
+                alert('Password reset and emailed to user.');
+            } else {
+                alert('Failed to reset password');
+            }
+        }
+
+        async function deleteUser(id) {
+            if (!confirm('Delete this user?')) return;
+            const res = await fetch(`/api/users/${id}`, { method: 'DELETE' });
+            if (res.ok) {
+                loadUsers();
+            } else {
+                alert('Failed to delete user');
+            }
+        }
+
+        document.getElementById('createUserForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const data = {
+                fullName: form.fullName.value,
+                username: form.username.value,
+                email: form.email.value,
+                phone: form.phone.value,
+                organization: form.organization.value,
+                roles: Array.from(form.roles.selectedOptions).map(o => o.value)
+            };
+            const res = await fetch('/api/users', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            if (res.ok) {
+                form.reset();
+                loadUsers();
+                const modalEl = document.getElementById('createUserModal');
+                const modal = bootstrap.Modal.getInstance(modalEl);
+                modal.hide();
+            } else {
+                alert('Failed to create user');
+            }
+        });
+
+        loadUsers();
+
+        // Validation for Create User Form
+        const emailRegex = /^[\w-\.]+@[a-zA-Z][a-zA-Z-]*(\.[a-zA-Z][a-zA-Z-]*)*\.[a-zA-Z]{2,}$/;
+        const phoneRegex = /^07[2389]\d{7}$/;
+
+        const createForm = document.getElementById('createUserForm');
+        if (createForm) {
+            const emailInput = createForm.querySelector('input[name="email"]');
+            const phoneInput = createForm.querySelector('input[name="phone"]');
+
+            if (emailInput) {
+                emailInput.addEventListener('input', () => {
+                    if (emailInput.value && !emailRegex.test(emailInput.value)) {
+                        emailInput.setCustomValidity('Email domain must start with a letter, contain no numbers, and have a valid TLD');
+                    } else {
+                        emailInput.setCustomValidity('');
+                    }
+                });
+            }
+
+            if (phoneInput) {
+                phoneInput.addEventListener('input', () => {
+                    if (phoneInput.value && !phoneRegex.test(phoneInput.value)) {
+                        phoneInput.setCustomValidity('Phone must start with 078, 079, 072, or 073 followed by 7 digits');
+                    } else {
+                        phoneInput.setCustomValidity('');
+                    }
+                });
+            }
+        }
+    </script>
+
+</th:block>
+
+</html>

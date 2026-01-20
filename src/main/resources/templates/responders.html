@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" 
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security" 
+      lang="en" th:replace="~{base :: layout(~{::content})}">
+<th:block th:fragment="content">
+    
+    <!-- My Assigned Tasks Section (Only for FIELD_RESPONDER role) -->
+    <div sec:authorize="hasRole('FIELD_RESPONDER')" class="mb-4">
+        <h4 class="fw-bold mb-3"><i class="bi bi-clipboard-check"></i> My Assigned Tasks</h4>
+        
+        <div class="row g-3" id="myTasksContainer">
+            <div class="col-12 text-center text-muted py-4">Loading your assigned tasks...</div>
+        </div>
+    </div>
+
+    <!-- Responder Management Section (Officer & Admin only) -->
+    <div sec:authorize="hasAnyRole('DISASTER_OFFICER', 'ADMIN')">
+        <div class="d-flex justify-content-between flex-wrap align-items-center mb-3">
+            <h4 class="fw-bold mb-2">Responder Management</h4>
+            <div class="d-flex gap-2">
+                <div class="input-group shadow-sm">
+                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                    <input type="text" id="responderSearch" class="form-control" placeholder="Search name, role or region" oninput="filterResponders()" />
+                </div>
+                <button class="btn btn-danger shadow-sm" onclick="openResponderModal()"><i class="bi bi-person-plus-fill"></i> Add Responder</button>
+            </div>
+        </div>
+
+        <div class="card shadow-sm border-0">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle" id="respondersTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th>ID</th>
+                                <th>Name</th>
+                                <th>Role</th>
+                                <th>Region</th>
+                                <th>Phone</th>
+                                <th>Status</th>
+                                <th style="width:140px">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="respondersTbody">
+                            <tr><td colspan="7" class="text-center text-muted py-4">Loading responders...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Responder Modal -->
+    <div class="modal fade" id="responderModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title" id="responderModalTitle">Add Responder</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="responderForm" class="row g-3">
+                        <input type="hidden" id="respId" />
+                        <div class="col-md-6">
+                            <label class="form-label">Full Name<span class="text-danger">*</span></label>
+                            <input type="text" id="respName" class="form-control" required maxlength="100" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Role<span class="text-danger">*</span></label>
+                            <input type="text" id="respRole" class="form-control" required maxlength="60" placeholder="e.g. Medic, Driver" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Phone</label>
+                            <input type="text" id="respPhone" class="form-control" maxlength="30" placeholder="+250 ..." />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Region</label>
+                            <input type="text" id="respRegion" class="form-control" maxlength="80" placeholder="Match configured region name" />
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="respAvailable" checked />
+                                <label class="form-check-label" for="respAvailable">Available for assignment</label>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" onclick="saveResponder()"><i class="bi bi-save"></i> Save</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Task Details Modal -->
+    <div class="modal fade" id="taskDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title"><i class="bi bi-clipboard-data"></i> Task Details</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="taskDetailsBody">
+                    <!-- Details will be injected here -->
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let respondersCache = [];
+        let currentUserId = null;
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            loadResponders();
+            loadMyTasks();
+        });
+
+        async function loadResponders(){
+            try {
+                const res = await fetch('/api/responders');
+                if(!res.ok) throw new Error('Failed to load');
+                const data = await res.json();
+                respondersCache = data;
+                renderResponders(data);
+            } catch(err){
+                const tbody = document.getElementById('respondersTbody');
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading responders</td></tr>';
+            }
+        }
+
+        function renderResponders(list){
+            const term = document.getElementById('responderSearch').value.trim().toLowerCase();
+            const filtered = list.filter(r => !term ||
+                (r.fullName && r.fullName.toLowerCase().includes(term)) ||
+                (r.role && r.role.toLowerCase().includes(term)) ||
+                (r.region && r.region.toLowerCase().includes(term))
+            );
+            const tbody = document.getElementById('respondersTbody');
+            if(filtered.length === 0){
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No responders found.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = filtered.map(r => `<tr>
+                <td>${r.id}</td>
+                <td class="fw-semibold">${escapeHtml(r.fullName || '')}</td>
+                <td>${badgeForRole(r.role)}</td>
+                <td>${escapeHtml(r.region || '')}</td>
+                <td>${escapeHtml(r.phone || '')}</td>
+                <td>${statusBadge(r.available)}</td>
+                <td>
+                    <button class="btn btn-sm btn-outline-primary me-1" onclick="openResponderModal(${r.id})" title="Edit"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="toggleAvailability(${r.id}, ${!r.available})" title="Toggle Availability"><i class="bi ${r.available ? 'bi-toggle-on' : 'bi-toggle-off'}"></i></button>
+                    <button class="btn btn-sm btn-outline-danger" onclick="deleteResponder(${r.id}, '${escapeAttr(r.fullName)}')" title="Delete"><i class="bi bi-trash"></i></button>
+                </td>
+            </tr>`).join('');
+        }
+
+        function openResponderModal(id){
+            const modalEl = document.getElementById('responderModal');
+            const modal = new bootstrap.Modal(modalEl);
+            const title = document.getElementById('responderModalTitle');
+            document.getElementById('responderForm').reset();
+            document.getElementById('respId').value = '';
+            document.getElementById('respAvailable').checked = true;
+            if(id){
+                const r = respondersCache.find(x => x.id === id);
+                if(r){
+                    title.textContent = 'Edit Responder';
+                    document.getElementById('respId').value = r.id;
+                    document.getElementById('respName').value = r.fullName || '';
+                    document.getElementById('respRole').value = r.role || '';
+                    document.getElementById('respPhone').value = r.phone || '';
+                    document.getElementById('respRegion').value = r.region || '';
+                    document.getElementById('respAvailable').checked = !!r.available;
+                }
+            } else {
+                title.textContent = 'Add Responder';
+            }
+            modal.show();
+        }
+
+        async function saveResponder(){
+            const id = document.getElementById('respId').value.trim();
+            const fullName = document.getElementById('respName').value.trim();
+            const role = document.getElementById('respRole').value.trim();
+            const phone = document.getElementById('respPhone').value.trim();
+            const region = document.getElementById('respRegion').value.trim();
+            const available = document.getElementById('respAvailable').checked;
+            if(!fullName || !role){
+                return alert('Full name and role are required');
+            }
+            const payload = { fullName, role, phone, region, available };
+            const method = id ? 'PUT' : 'POST';
+            const url = id ? `/api/responders/${id}` : '/api/responders';
+            try {
+                const res = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if(!res.ok) throw new Error('Save failed');
+                bootstrap.Modal.getInstance(document.getElementById('responderModal')).hide();
+                loadResponders();
+            } catch(err){
+                alert('Error: ' + err.message);
+            }
+        }
+
+        async function toggleAvailability(id, newVal){
+            try {
+                const res = await fetch(`/api/responders/${id}/availability?available=${newVal}`, { method: 'PUT' });
+                if(!res.ok) throw new Error('Availability update failed');
+                loadResponders();
+            } catch(err){
+                alert('Error: ' + err.message);
+            }
+        }
+
+        async function deleteResponder(id, name){
+            if(!confirm(`Delete responder "${name}"? This cannot be undone.`)) return;
+            try {
+                const res = await fetch(`/api/responders/${id}`, { method: 'DELETE' });
+                if(!res.ok) throw new Error('Delete failed');
+                loadResponders();
+            } catch(err){
+                alert('Error: ' + err.message);
+            }
+        }
+
+        function filterResponders(){
+            renderResponders(respondersCache);
+        }
+
+        function badgeForRole(role){
+            if(!role) return '';
+            const lc = role.toLowerCase();
+            let clazz = 'bg-secondary';
+            if(lc.includes('lead')) clazz = 'bg-danger';
+            else if(lc.includes('field')) clazz = 'bg-info text-dark';
+            else if(lc.includes('medic')) clazz = 'bg-success';
+            else if(lc.includes('driver')) clazz = 'bg-warning text-dark';
+            return `<span class="badge ${clazz}">${escapeHtml(role)}</span>`;
+        }
+
+        function statusBadge(avail){
+            return avail ? '<span class="badge bg-success">Available</span>' : '<span class="badge bg-danger">Unavailable</span>';
+        }
+
+        function escapeHtml(txt){
+            const div = document.createElement('div');
+            div.textContent = txt;
+            return div.innerHTML;
+        }
+        function escapeAttr(txt){
+            return (txt||'').replace(/"/g,'&quot;');
+        }
+
+        // ============ TASK MANAGEMENT FOR FIELD RESPONDERS ============
+        
+        async function loadMyTasks() {
+            const container = document.getElementById('myTasksContainer');
+            if (!container) return; // Not a field responder view
+            
+            try {
+                // Get current user info
+                const userRes = await fetch('/api/users/current');
+                if (!userRes.ok) throw new Error('Failed to get user info');
+                const user = await userRes.json();
+                currentUserId = user.id;
+                
+                // Get reports assigned to this responder
+                const res = await fetch(`/api/reports/by-responder?responderId=${user.id}`);
+                if (!res.ok) throw new Error('Failed to load tasks');
+                const tasks = await res.json();
+                
+                renderMyTasks(tasks);
+            } catch (err) {
+                console.error('Error loading tasks:', err);
+                container.innerHTML = '<div class="col-12 text-center text-danger py-4">Error loading tasks</div>';
+            }
+        }
+        
+        function renderMyTasks(tasks) {
+            const container = document.getElementById('myTasksContainer');
+            if (!container) return;
+            
+            // Filter only tasks in RESPONDING or RESOLVED status
+            const activeTasks = tasks.filter(t => 
+                t.status === 'RESPONDING' || t.status === 'RESOLVED'
+            );
+            
+            if (activeTasks.length === 0) {
+                container.innerHTML = '<div class="col-12 text-center text-muted py-4"><i class="bi bi-inbox"></i><br>No assigned tasks at the moment</div>';
+                return;
+            }
+            
+            container.innerHTML = activeTasks.map(task => {
+                const priorityColor = task.priority === 'URGENT' ? 'danger' :
+                                     task.priority === 'HIGH' ? 'warning' :
+                                     task.priority === 'NORMAL' ? 'info' : 'secondary';
+                const statusColor = task.status === 'RESPONDING' ? 'primary' : 'success';
+                const isAccepted = task.acceptedAt != null;
+                const isCompleted = task.completedAt != null;
+                
+                return `
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="card shadow-sm border-${priorityColor} h-100">
+                            <div class="card-header bg-${priorityColor} text-white d-flex justify-content-between align-items-center">
+                                <span class="fw-bold"><i class="bi bi-exclamation-triangle-fill"></i> ${escapeHtml(task.disasterType || 'Incident')}</span>
+                                <span class="badge bg-light text-dark">#${task.id}</span>
+                            </div>
+                            <div class="card-body">
+                                <div class="mb-2">
+                                    <small class="text-muted"><i class="bi bi-geo-alt-fill"></i></small>
+                                    <strong>${escapeHtml(task.location || 'N/A')}</strong>
+                                </div>
+                                <p class="mb-2 text-truncate-2" title="${escapeHtml(task.description || '')}">${escapeHtml(task.description || 'No description')}</p>
+                                <div class="mb-2">
+                                    <span class="badge bg-${statusColor}">${task.status}</span>
+                                    <span class="badge bg-${priorityColor}">${task.priority} Priority</span>
+                                    ${isAccepted ? '<span class="badge bg-success"><i class="bi bi-check-circle"></i> Accepted</span>' : ''}
+                                    ${isCompleted ? '<span class="badge bg-secondary"><i class="bi bi-flag-fill"></i> Completed</span>' : ''}
+                                </div>
+                                ${task.assignmentNotes ? `
+                                <div class="alert alert-info py-2 px-2 mb-2 small">
+                                    <strong>Instructions:</strong> ${escapeHtml(task.assignmentNotes)}
+                                </div>` : ''}
+                                <small class="text-muted d-block mb-2">
+                                    <i class="bi bi-clock"></i> Assigned: ${formatDateTime(task.assignedAt)}
+                                </small>
+                            </div>
+                            <div class="card-footer bg-transparent">
+                                <div class="d-flex gap-1 flex-wrap">
+                                    ${!isAccepted && task.status === 'RESPONDING' ? `
+                                    <button class="btn btn-sm btn-success flex-fill" onclick="acceptTask(${task.id})">
+                                        <i class="bi bi-check-circle"></i> Accept Task
+                                    </button>` : ''}
+                                    ${isAccepted && !isCompleted && task.status === 'RESPONDING' ? `
+                                    <button class="btn btn-sm btn-primary flex-fill" onclick="completeTask(${task.id})">
+                                        <i class="bi bi-flag-fill"></i> Mark Complete
+                                    </button>` : ''}
+                                    <button class="btn btn-sm btn-outline-secondary" onclick="viewTaskDetails(${task.id})">
+                                        <i class="bi bi-eye"></i> Details
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        
+        async function acceptTask(taskId) {
+            if (!confirm('Accept this task assignment?')) return;
+            
+            try {
+                const res = await fetch(`/api/reports/${taskId}/accept-task`, {
+                    method: 'POST'
+                });
+                
+                if (!res.ok) {
+                    const error = await res.json();
+                    throw new Error(error.error || 'Failed to accept task');
+                }
+                
+                alert('Task accepted successfully!');
+                loadMyTasks();
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+        
+        async function completeTask(taskId) {
+            if (!confirm('Mark this task as RESOLVED? This will notify the officers.')) return;
+            
+            try {
+                const res = await fetch(`/api/reports/${taskId}/task-status?status=RESOLVED`, {
+                    method: 'PUT'
+                });
+                
+                if (!res.ok) {
+                    const error = await res.json();
+                    throw new Error(error.error || 'Failed to update status');
+                }
+                
+                alert('Task marked as RESOLVED successfully!');
+                loadMyTasks();
+            } catch (err) {
+                alert('Error: ' + err.message);
+            }
+        }
+        
+        async function viewTaskDetails(taskId) {
+            try {
+                const res = await fetch('/api/reports');
+                if (!res.ok) throw new Error('Failed to load report details');
+                const reports = await res.json();
+                const task = reports.find(r => r.id === taskId);
+                
+                if (!task) {
+                    alert('Task not found');
+                    return;
+                }
+                
+                const detailsBody = document.getElementById('taskDetailsBody');
+                detailsBody.innerHTML = `
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <strong>Report ID:</strong> #${task.id}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Type:</strong> ${escapeHtml(task.disasterType || 'N/A')}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Status:</strong> <span class="badge bg-primary">${task.status}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Priority:</strong> <span class="badge bg-warning">${task.priority || 'NORMAL'}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Severity:</strong> <span class="badge bg-danger">${task.severity || 'MEDIUM'}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Reported By:</strong> ${escapeHtml(task.reporter || 'Unknown')}
+                        </div>
+                        <div class="col-12">
+                            <strong>Location:</strong> ${escapeHtml(task.location || 'N/A')}
+                        </div>
+                        ${task.latitude && task.longitude ? `
+                        <div class="col-12">
+                            <strong>Coordinates:</strong> ${task.latitude.toFixed(6)}, ${task.longitude.toFixed(6)}
+                        </div>` : ''}
+                        <div class="col-12">
+                            <strong>Description:</strong><br>
+                            ${escapeHtml(task.description || 'No description provided')}
+                        </div>
+                        ${task.assignmentNotes ? `
+                        <div class="col-12">
+                            <div class="alert alert-info">
+                                <strong><i class="bi bi-info-circle"></i> Officer Instructions:</strong><br>
+                                ${escapeHtml(task.assignmentNotes)}
+                            </div>
+                        </div>` : ''}
+                        <div class="col-md-6">
+                            <strong>Reported At:</strong><br>
+                            <small>${formatDateTime(task.reportedAt)}</small>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Assigned At:</strong><br>
+                            <small>${formatDateTime(task.assignedAt)}</small>
+                        </div>
+                        ${task.acceptedAt ? `
+                        <div class="col-md-6">
+                            <strong>Accepted At:</strong><br>
+                            <small>${formatDateTime(task.acceptedAt)}</small>
+                        </div>` : ''}
+                        ${task.completedAt ? `
+                        <div class="col-md-6">
+                            <strong>Completed At:</strong><br>
+                            <small>${formatDateTime(task.completedAt)}</small>
+                        </div>` : ''}
+                        ${task.assignedOfficer ? `
+                        <div class="col-12">
+                            <strong>Assigned Officer:</strong> ${escapeHtml(task.assignedOfficer.fullName || 'N/A')}
+                        </div>` : ''}
+                    </div>
+                `;
+                
+                const modal = new bootstrap.Modal(document.getElementById('taskDetailsModal'));
+                modal.show();
+            } catch (err) {
+                alert('Error loading task details: ' + err.message);
+            }
+        }
+        
+        function formatDateTime(dateStr) {
+            if (!dateStr) return 'N/A';
+            const date = new Date(dateStr);
+            return date.toLocaleString('en-US', {
+                year: 'numeric',
+                month: 'short',
+                day: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+        }
+    </script>
+    
+    <style>
+        .text-truncate-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+    </style>
+
+</th:block>
+
+</html>

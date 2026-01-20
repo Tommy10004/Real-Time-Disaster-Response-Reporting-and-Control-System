@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:replace="~{base :: layout(~{::content})}">
+<th:block th:fragment="content">
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="card text-center border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">Assigned to Me</h6>
+                    <h2 class="fw-bold text-warning" id="assignedCount">0</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">In Progress</h6>
+                    <h2 class="fw-bold text-info" id="progressCount">0</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">Resolved Today</h6>
+                    <h2 class="fw-bold text-success" id="resolvedCount">0</h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card text-center border-0 shadow-sm">
+                <div class="card-body">
+                    <h6 class="text-muted">Total Handled</h6>
+                    <h2 class="fw-bold text-dark" id="totalCount">0</h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-warning text-dark">
+            <h5 class="mb-0">My Assigned Reports</h5>
+        </div>
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle" id="assignmentsTable">
+                    <thead class="table-light">
+                        <tr>
+                            <th>ID</th>
+                            <th>Type</th>
+                            <th>Location</th>
+                            <th>Region</th>
+                            <th>Status</th>
+                            <th>Reported</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="assignmentsTbody">
+                        <tr>
+                            <td colspan="7" class="text-center text-muted py-4">Loading...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Action Modal -->
+    <div class="modal fade" id="actionModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title">Report Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="actionDetail"></div>
+                <div class="modal-footer">
+                    <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button class="btn btn-success" id="resolveBtn">Mark Resolved</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let myAssignments = [];
+        let currentUser = null;
+        document.addEventListener('DOMContentLoaded', async () => {
+            await loadCurrentUser();
+            loadAssignments();
+        });
+
+        async function loadCurrentUser() {
+            try {
+                const res = await fetch('/api/users/current');
+                if (!res.ok) return;
+                currentUser = await res.json();
+            } catch (e) { }
+        }
+
+        async function loadAssignments() {
+            try {
+                if (!currentUser) throw new Error('User not loaded');
+                const res = await fetch(`/api/reports/by-responder?responderId=${currentUser.id}`);
+                if (!res.ok) throw new Error('Failed');
+                myAssignments = await res.json();
+                renderAssignments();
+                updateStats();
+            } catch (err) {
+                document.getElementById('assignmentsTbody').innerHTML = '<tr><td colspan="7" class="text-center text-danger">Error loading assignments</td></tr>';
+            }
+        }
+
+        function updateStats() {
+            const assigned = myAssignments.filter(r => r.status === 'VERIFIED' || r.status === 'RESPONDING').length;
+            const progress = myAssignments.filter(r => r.status === 'RESPONDING').length;
+            const today = new Date().toISOString().split('T')[0];
+            const resolved = myAssignments.filter(r => (r.status === 'RESOLVED' || r.status === 'CLOSED') && r.reportedAt && r.reportedAt.startsWith(today)).length;
+            const total = myAssignments.length;
+            document.getElementById('assignedCount').textContent = assigned;
+            document.getElementById('progressCount').textContent = progress;
+            document.getElementById('resolvedCount').textContent = resolved;
+            document.getElementById('totalCount').textContent = total;
+        }
+
+        function renderAssignments() {
+            const tbody = document.getElementById('assignmentsTbody');
+            if (myAssignments.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No assignments yet.</td></tr>';
+                return;
+            }
+            tbody.innerHTML = myAssignments.sort((a, b) => new Date(a.reportedAt) - new Date(b.reportedAt)).map(r => {
+                const regionName = r.region && r.region.name ? r.region.name : '';
+                return `<tr>
+                    <td>${r.id}</td>
+                    <td>${escapeHtml(r.disasterType || '')}</td>
+                    <td>${escapeHtml(r.location || '')} (${r.latitude ?? ''}, ${r.longitude ?? ''})</td>
+                    <td>${escapeHtml(regionName)}</td>
+                    <td>${statusBadge(r.status)}</td>
+                    <td>${formatDateTime(r.reportedAt)}</td>
+                    <td>
+                        <div class='btn-group'>
+                            <button class='btn btn-sm btn-outline-primary' onclick='viewAssignment(${r.id})'><i class='bi bi-eye'></i></button>
+                            ${r.status === 'RESPONDING' ? `<button class='btn btn-sm btn-outline-success' onclick='markResolved(${r.id})'><i class='bi bi-check-circle'></i> Resolve</button>` : ''}
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function viewAssignment(id) {
+            const r = myAssignments.find(x => x.id === id);
+            if (!r) return;
+            const html = `
+                <div class='row g-3'>
+                    <div class='col-md-6'><strong>Type:</strong> ${escapeHtml(r.disasterType || '')}</div>
+                    <div class='col-md-6'><strong>Status:</strong> ${escapeHtml(r.status || '')}</div>
+                    <div class='col-md-6'><strong>Reporter:</strong> ${escapeHtml(r.reporter || '')}</div>
+                    <div class='col-md-6'><strong>Reported At:</strong> ${formatDateTime(r.reportedAt)}</div>
+                    <div class='col-md-12'><strong>Location:</strong> ${escapeHtml(r.location || '')} (${r.latitude ?? ''}, ${r.longitude ?? ''})</div>
+                    <div class='col-md-12'><strong>Description:</strong><br>${escapeHtml(r.description || '')}</div>
+                    ${r.mediaPath ? `<div class='col-md-12'><strong>Media:</strong><br>${mediaPreview(r.mediaPath)}</div>` : ''}
+                </div>`;
+            document.getElementById('actionDetail').innerHTML = html;
+            document.getElementById('resolveBtn').onclick = () => markResolved(id);
+            new bootstrap.Modal(document.getElementById('actionModal')).show();
+        }
+
+        async function markResolved(id) {
+            try {
+                const res = await fetch(`/api/reports/${id}/status?status=RESOLVED`, { method: 'PUT' });
+                let msg = 'Failed to resolve';
+                try { msg = (await res.json()).message || msg; } catch {}
+                if (!res.ok) throw new Error(msg);
+                alert('Report marked as resolved.');
+                const modal = bootstrap.Modal.getInstance(document.getElementById('actionModal'));
+                if (modal) modal.hide();
+                loadAssignments();
+            } catch (err) { alert('Error: ' + err.message); }
+        }
+
+        function statusBadge(s) {
+            const map = { RECEIVED: 'bg-secondary', VERIFIED: 'bg-info text-dark', RESPONDING: 'bg-warning text-dark', RESOLVED: 'bg-success', CLOSED: 'bg-dark' };
+            const clazz = map[s] || 'bg-secondary';
+            return `<span class='badge ${clazz}'>${s || ''}</span>`;
+        }
+        function mediaPreview(path) {
+            const lower = path.toLowerCase();
+            if (lower.endsWith('.mp4')) return `<video controls width='100%' src='${path}'></video>`;
+            return `<img src='${path}' class='img-fluid rounded border' />`;
+        }
+        function formatDateTime(dt) { if (!dt) return ''; const d = new Date(dt); return d.toLocaleString(); }
+        function escapeHtml(txt) { const div = document.createElement('div'); div.textContent = txt; return div.innerHTML; }
+    </script>
+</th:block>
+
+</html>
